@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Expense Tracker</title>
+<!-- Chart.js CDN -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+body {
+  font-family: Arial, sans-serif;
+  margin: 0; padding: 0;
+  background-color: #ffe6f0;
+  color: #333;
+}
+header {
+  text-align: center;
+  padding: 20px;
+  background-color: #ff4d94;
+  color: white;
+  font-size: 2rem;
+  font-weight: bold;
+  border-radius: 10px;
+  margin-bottom: 20px;
+}
+#balance {
+  font-size: 1.5rem;
+  text-align: center;
+  background-color: #ff99cc;
+  color: white;
+  padding: 10px;
+  border-radius: 8px;
+  margin-bottom: 20px;
+}
+form { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-bottom: 20px; }
+form input, form select { padding: 10px; border-radius: 6px; border: 1px solid #ccc; min-width: 150px; }
+form button { background-color: #ff4d94; color: white; border: none; padding: 10px 20px; border-radius: 8px; cursor: pointer; transition: transform 0.2s; }
+form button:hover { transform: scale(1.05); }
+#error-message { color: red; text-align: center; margin-top: 5px; }
+#transaction-list { max-height: 300px; overflow-y: auto; margin-bottom: 20px; }
+.transaction-item { display: flex; justify-content: space-between; align-items: center; padding: 10px; margin-bottom: 5px; border-radius: 6px; background-color: #ffcce6; }
+.transaction-item button { background-color: #ff4d94; padding: 5px 10px; border-radius: 6px; font-size: 0.9rem; color: white; border: none; cursor: pointer; }
+.transaction-item button:hover { transform: scale(1.1); }
+#chart-container { max-width: 500px; margin: auto; padding: 20px; background-color: #ffb3d9; border-radius: 10px; }
+@media (max-width: 600px) {
+  form { flex-direction: column; align-items: stretch; }
+  .transaction-item { flex-direction: column; align-items: flex-start; }
+}
+</style>
+</head>
+<body>
+
+<header>Expense Tracker</header>
+<div id="balance">$0.00</div>
+
+<form id="expense-form">
+  <input type="text" id="item-name" placeholder="Item Name" required>
+  <input type="number" id="item-amount" placeholder="Amount" min="0.01" step="0.01" required>
+  <select id="item-category" required>
+    <option value="">Select Category</option>
+    <option value="Food">Food</option>
+    <option value="Transport">Transport</option>
+    <option value="Entertainment">Entertainment</option>
+    <option value="Health">Health</option>
+    <option value="Other">Other</option>
+  </select>
+  <button type="submit">Add Expense</button>
+</form>
+<div id="error-message"></div>
+
+<div id="transaction-list"></div>
+<div id="chart-container">
+  <canvas id="spending-chart"></canvas>
+</div>
+
+<script>
+let transactions = [];
+
+function saveTransactions() {
+  try { localStorage.setItem('expense-tracker-transactions', JSON.stringify(transactions)); } 
+  catch(e) { console.error('LocalStorage save error', e); }
+}
+
+function loadTransactions() {
+  try { return JSON.parse(localStorage.getItem('expense-tracker-transactions')) || []; } 
+  catch(e){ return []; }
+}
+
+function renderBalance() {
+  const total = transactions.reduce((sum, t) => sum + t.amount, 0);
+  document.getElementById('balance').textContent = `$${total.toFixed(2)}`;
+}
+
+function renderTransactionList() {
+  const list = document.getElementById('transaction-list');
+  list.innerHTML = '';
+  transactions.slice().reverse().forEach(t => {
+    const div = document.createElement('div');
+    div.className = 'transaction-item';
+    div.innerHTML = `
+      <span>${t.name} - $${t.amount.toFixed(2)} (${t.category})</span>
+      <button onclick="deleteTransaction('${t.id}')">Delete</button>
+    `;
+    list.appendChild(div);
+  });
+}
+
+function aggregateByCategory() {
+  return transactions.reduce((acc, t) => { acc[t.category] = (acc[t.category]||0)+t.amount; return acc; }, {});
+}
+
+let chart;
+function renderChart() {
+  const ctx = document.getElementById('spending-chart').getContext('2d');
+  const data = aggregateByCategory();
+  const labels = Object.keys(data);
+  const values = Object.values(data);
+  if(chart) chart.destroy();
+  if(labels.length) {
+    chart = new Chart(ctx, { type:'pie', data:{labels, datasets:[{data:values, backgroundColor:['#ff66b3','#ff99cc','#ffb3d9','#ff4d94','#ff1a75']}]}, options:{} });
+  }
+}
+
+function render() { renderBalance(); renderTransactionList(); renderChart(); }
+
+function deleteTransaction(id) {
+  transactions = transactions.filter(t => t.id !== id);
+  saveTransactions();
+  render();
+}
+
+document.getElementById('expense-form').addEventListener('submit', function(e){
+  e.preventDefault();
+  const name = document.getElementById('item-name').value.trim();
+  const amount = parseFloat(document.getElementById('item-amount').value);
+  const category = document.getElementById('item-category').value;
+  const errorDiv = document.getElementById('error-message');
+
+  if(!name || !category || isNaN(amount) || amount <=0) { errorDiv.textContent = "Please fill all fields correctly"; return; }
+  errorDiv.textContent = '';
+  transactions.push({id: crypto.randomUUID(), name, amount, category, timestamp: Date.now()});
+  saveTransactions();
+  e.target.reset();
+  render();
+});
+
+window.addEventListener('DOMContentLoaded', () => {
+  transactions = loadTransactions();
+  render();
+});
+</script>
+
+</body>
+</html>
